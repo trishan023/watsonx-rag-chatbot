@@ -50,7 +50,7 @@ echo    set ML_SERVICE_URL=your_service_url
 echo    set WATSONX_PROJECT_ID=your_project_id
 echo.
 echo 2. Test your setup:
-echo    python test_setup.py
+echo    python test_watson.py
 echo.
 echo 3. Run the application:
 echo    streamlit run app.py

@@ -5,7 +5,6 @@ from dotenv import load_dotenv
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.embeddings import SentenceTransformerEmbeddings
 from langchain_community.vectorstores import Chroma
-from langchain.indexes import VectorstoreIndexCreator
 from langchain.chains import RetrievalQA
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.llms.base import LLM
@@ -152,9 +151,9 @@ class WatsonxLLM(LLM):
         }
 
 @st.cache_resource
-def load_pdf_and_create_index(pdf_file):
+def load_pdf_and_create_vectorstore(pdf_file):
     """
-    Load PDF document and create vector index using LangChain.
+    Load PDF document and create vector store using LangChain.
     Cached to prevent reloading on each rerun.
     """
     try:
@@ -178,17 +177,15 @@ def load_pdf_and_create_index(pdf_file):
             # Create embeddings and vector store
             embeddings = SentenceTransformerEmbeddings()
             
-            # Create index using VectorstoreIndexCreator
-            index_creator = VectorstoreIndexCreator(
-                vectorstore_cls=Chroma,
+            # Create vectorstore using Chroma
+            vectorstore = Chroma.from_documents(
+                documents=split_docs,
                 embedding=embeddings,
-                vectorstore_kwargs={"persist_directory": "./chroma_db"}
+                persist_directory="./chroma_db"
             )
             
-            index = index_creator.from_documents(split_docs)
-            
             st.success(f"✅ PDF loaded and indexed successfully! ({len(split_docs)} chunks created)")
-            return index
+            return vectorstore
             
         finally:
             # Clean up temporary file
@@ -199,11 +196,11 @@ def load_pdf_and_create_index(pdf_file):
         st.error(f"❌ Error loading PDF: {str(e)}")
         return None
 
-def create_rag_chain(index):
+def create_rag_chain(vectorstore):
     """
-    Create a RetrievalQA chain using the vector index.
+    Create a RetrievalQA chain using the vector store.
     """
-    if index is None:
+    if vectorstore is None:
         return None
     
     try:
@@ -211,7 +208,7 @@ def create_rag_chain(index):
         qa_chain = RetrievalQA.from_chain_type(
             llm=get_llm(),
             chain_type="stuff",
-            retriever=index.vectorstore.as_retriever(search_kwargs={"k": 3}),
+            retriever=vectorstore.as_retriever(search_kwargs={"k": 3}),
             return_source_documents=True
         )
         return qa_chain
@@ -325,9 +322,9 @@ def main():
     if use_rag:
         if uploaded_file is not None:
             # Load and index the PDF
-            index = load_pdf_and_create_index(uploaded_file)
-            if index:
-                qa_chain = create_rag_chain(index)
+            vectorstore = load_pdf_and_create_vectorstore(uploaded_file)
+            if vectorstore:
+                qa_chain = create_rag_chain(vectorstore)
         else:
             st.info("📄 Upload a PDF document to enable RAG functionality")
     
